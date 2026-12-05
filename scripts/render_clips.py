@@ -18,8 +18,8 @@ Remote computer: python3 render_clips.py plan.json OUTDIR --remote [--jobs N]
   clips render there, and come back into OUTDIR.
 
 Memory: a full-res (1080x1920 from .insv) render uses about 2.5 GB, so pick --jobs to fit (default:
-"render_jobs" in the config, or the remote's "jobs"). Clips already rendered in OUTDIR are skipped,
-so a failed run can simply be rerun.
+"render_jobs" in the config, or the remote's "jobs"). Clips already rendered in OUTDIR with the same
+settings are skipped, so a failed run can simply be rerun.
 """
 from __future__ import annotations
 
@@ -57,11 +57,19 @@ def render_local(plan: dict, outdir: str, jobs: int, binary: str = "reframe360")
     def one(clip):
         t = time.time()
         out = os.path.join(outdir, clip["name"] + ".mp4")
-        if os.path.exists(out) and os.path.getsize(out) > 100_000:
-            print(f"{clip['name']}: already rendered, skipped", flush=True)
-            return True
-        r = subprocess.run(reframe_cmd(binary, clip, clip["file"], out, w, h), capture_output=True, text=True)
+        cmd = reframe_cmd(binary, clip, clip["file"], out, w, h)
+        # Sidecar written only after success: a killed render or a changed plan/size re-renders.
+        sidecar = out + ".cmd"
+        if os.path.exists(out) and os.path.exists(sidecar):
+            with open(sidecar) as fh:
+                if fh.read() == json.dumps(cmd):
+                    print(f"{clip['name']}: already rendered, skipped", flush=True)
+                    return True
+        r = subprocess.run(cmd, capture_output=True, text=True)
         ok = r.returncode == 0 and os.path.exists(out)
+        if ok:
+            with open(sidecar, "w") as fh:
+                fh.write(json.dumps(cmd))
         print(f"{clip['name']}: {'ok' if ok else 'FAILED'} in {time.time() - t:.0f} s", flush=True)
         if not ok:
             print(r.stderr[-800:], file=sys.stderr)

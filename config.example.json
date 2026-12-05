@@ -1,0 +1,18 @@
+{
+  "_help": "ride-shorts settings. Every key is optional. Paths can start with ~. See references/config.md for what each one does.",
+  "camera": "Insta360 X4",
+  "footage_dir": "~/Videos/insta360/raw",
+  "music_dir": null,
+  "work_dir": "~/Videos/ride-shorts/wip",
+  "drafts_dir": "~/Videos/ride-shorts/drafts",
+  "posted_dir": "~/Videos/ride-shorts/posted",
+  "preferences_file": null,
+  "video_encoder": "libx264",
+  "render_jobs": 2,
+  "copy": {
+    "require_everywhere": [],
+    "require_meta": [],
+    "meta_no_gear": false
+  },
+  "remote": null
+}

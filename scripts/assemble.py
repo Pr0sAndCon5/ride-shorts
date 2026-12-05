@@ -194,88 +194,90 @@ def main(argv=None) -> None:
 
     tmp = os.path.abspath(a.keep) if a.keep else tempfile.mkdtemp(prefix="assemble_")
     os.makedirs(tmp, exist_ok=True)
-    w, h = ed.get("width", 1080), ed.get("height", 1920)
+    try:
+        w, h = ed.get("width", 1080), ed.get("height", 1920)
 
-    segs, t = [], 0.0
-    for i, c in enumerate(ed["clips"]):
-        c = {**c, "path": p(c["path"])}
-        if c.get("lean"):
-            c["lean"] = {**c["lean"], "csv": p(c["lean"]["csv"])}
-        path, dur = prep_clip(c, i, ed, tmp, a.encoder)
-        segs.append({"clip": c, "path": path, "start": t, "dur": dur})
-        print(f"clip {i + 1}: {dur:.2f} s at {t:.2f} s", flush=True)
-        t += dur
-    total = t
+        segs, t = [], 0.0
+        for i, c in enumerate(ed["clips"]):
+            c = {**c, "path": p(c["path"])}
+            if c.get("lean"):
+                c["lean"] = {**c["lean"], "csv": p(c["lean"]["csv"])}
+            path, dur = prep_clip(c, i, ed, tmp, a.encoder)
+            segs.append({"clip": c, "path": path, "start": t, "dur": dur})
+            print(f"clip {i + 1}: {dur:.2f} s at {t:.2f} s", flush=True)
+            t += dur
+        total = t
 
-    lst = os.path.join(tmp, "list.txt")
-    with open(lst, "w") as fh:
-        fh.writelines("file '" + s['path'].replace(chr(92), '/') + "'\n" for s in segs)
-    body = os.path.join(tmp, "body.mp4")
-    run([FFMPEG, "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", body])
+        lst = os.path.join(tmp, "list.txt")
+        with open(lst, "w") as fh:
+            fh.writelines("file '" + s['path'].replace(chr(92), '/') + "'\n" for s in segs)
+        body = os.path.join(tmp, "body.mp4")
+        run([FFMPEG, "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", body])
 
-    ass = os.path.join(tmp, "text.ass")
-    write_ass(ed, segs, ass)
-    flare_png = os.path.join(tmp, "flare.png")
-    make_flare(flare_png)
+        ass = os.path.join(tmp, "text.ass")
+        write_ass(ed, segs, ass)
+        flare_png = os.path.join(tmp, "flare.png")
+        make_flare(flare_png)
 
-    # Video: grade, cut flashes, flares, text.
-    g = ed.get("grade", {})
-    flashes = [s["start"] for s in segs if "flash" in s["clip"].get("fx", [])]
-    bright = "+".join(f"0.55*between(t\\,{c:.3f}\\,{c + 0.16:.3f})*(1-(t-{c:.3f})/0.16)" for c in flashes) or "0"
-    chain = [f"[0:v]eq=contrast={g.get('contrast', 1.08)}:saturation={g.get('saturation', 1.18)}:brightness='{bright}':eval=frame"]
-    if g.get("vignette", True):
-        chain[-1] += ",vignette=PI/5"
-    chain[-1] += "[v0]"
-    inputs = ["-i", body]
-    cur = "v0"
-    for k, s in enumerate(seg for seg in segs if seg["clip"].get("flare")):
-        a0, a1 = s["start"] + s["clip"]["flare"][0], s["start"] + s["clip"]["flare"][1]
-        inputs += ["-loop", "1", "-framerate", str(ed.get("fps", 30)), "-t", f"{total:.3f}", "-i", flare_png]
-        n_in = sum(1 for x in inputs if x == "-i") - 1
-        chain.append(f"color=black:s={w}x{h}:r={ed.get('fps', 30)}:d={total:.3f}[bk{k}]")
-        chain.append(f"[bk{k}][{n_in}:v]overlay=x='-700+(t-{a0:.3f})/{a1 - a0:.3f}*{w + 200}':y='{h * 0.18:.0f}-700':eval=frame:shortest=1[fl{k}]")
-        chain.append(f"[fl{k}]format=gbrp[flr{k}];[{cur}]format=gbrp[cur{k}];"
-                     f"[cur{k}][flr{k}]blend=all_mode=screen:enable='between(t,{a0:.3f},{a1:.3f})',format=yuv420p[v{k + 1}]")
-        cur = f"v{k + 1}"
-    chain.append(f"[{cur}]ass={ff_path(ass)}:fontsdir={ff_path(FONT_DIR)}[vout]")
+        # Video: grade, cut flashes, flares, text.
+        g = ed.get("grade", {})
+        flashes = [s["start"] for s in segs if "flash" in s["clip"].get("fx", [])]
+        bright = "+".join(f"0.55*between(t\\,{c:.3f}\\,{c + 0.16:.3f})*(1-(t-{c:.3f})/0.16)" for c in flashes) or "0"
+        chain = [f"[0:v]eq=contrast={g.get('contrast', 1.08)}:saturation={g.get('saturation', 1.18)}:brightness='{bright}':eval=frame"]
+        if g.get("vignette", True):
+            chain[-1] += ",vignette=PI/5"
+        chain[-1] += "[v0]"
+        inputs = ["-i", body]
+        cur = "v0"
+        for k, s in enumerate(seg for seg in segs if seg["clip"].get("flare")):
+            a0, a1 = s["start"] + s["clip"]["flare"][0], s["start"] + s["clip"]["flare"][1]
+            inputs += ["-loop", "1", "-framerate", str(ed.get("fps", 30)), "-t", f"{total:.3f}", "-i", flare_png]
+            n_in = sum(1 for x in inputs if x == "-i") - 1
+            chain.append(f"color=black:s={w}x{h}:r={ed.get('fps', 30)}:d={total:.3f}[bk{k}]")
+            chain.append(f"[bk{k}][{n_in}:v]overlay=x='-700+(t-{a0:.3f})/{a1 - a0:.3f}*{w + 200}':y='{h * 0.18:.0f}-700':eval=frame:shortest=1[fl{k}]")
+            chain.append(f"[fl{k}]format=gbrp[flr{k}];[{cur}]format=gbrp[cur{k}];"
+                         f"[cur{k}][flr{k}]blend=all_mode=screen:enable='between(t,{a0:.3f},{a1:.3f})',format=yuv420p[v{k + 1}]")
+            cur = f"v{k + 1}"
+        chain.append(f"[{cur}]ass={ff_path(ass)}:fontsdir={ff_path(FONT_DIR)}[vout]")
 
-    # Audio: clip audio under music or a click track, normalized to about -14 LUFS.
-    music = ed.get("music")
-    if not music and not ed.get("click", True):
-        # Ride audio alone sits lower (about -20 LUFS) so a song added later can go on top.
-        chain.append(f"[0:a]loudnorm=I={ed.get('ride_loudness', -20)}:TP=-1.5:LRA=11[aout]")
-    elif music:
-        inputs += ["-ss", str(music.get("start", 0)), "-t", f"{total:.3f}", "-i", p(music["path"])]
-        mgain = music.get("gain_db", 0)
-    if not music and ed.get("click", True):
-        click = os.path.join(tmp, "click.wav")
-        click_track(ed.get("bpm", 120), total, click)
-        inputs += ["-i", click]
-        mgain = -4
-    if music or ed.get("click", True):
-        m_in = sum(1 for x in inputs if x == "-i") - 1
-        chain.append(f"[0:a]volume={ed.get('engine_gain_db', -6)}dB[ea];[{m_in}:a]volume={mgain}dB,aresample=48000,"
-                 f"aformat=channel_layouts=stereo[ma];[ea][ma]amix=inputs=2:normalize=0:duration=first,"
-                 f"loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
+        # Audio: clip audio under music or a click track, normalized to about -14 LUFS.
+        music = ed.get("music")
+        if not music and not ed.get("click", True):
+            # Ride audio alone sits lower (about -20 LUFS) so a song added later can go on top.
+            chain.append(f"[0:a]loudnorm=I={ed.get('ride_loudness', -20)}:TP=-1.5:LRA=11[aout]")
+        elif music:
+            inputs += ["-ss", str(music.get("start", 0)), "-t", f"{total:.3f}", "-i", p(music["path"])]
+            mgain = music.get("gain_db", 0)
+        if not music and ed.get("click", True):
+            click = os.path.join(tmp, "click.wav")
+            click_track(ed.get("bpm", 120), total, click)
+            inputs += ["-i", click]
+            mgain = -4
+        if music or ed.get("click", True):
+            m_in = sum(1 for x in inputs if x == "-i") - 1
+            chain.append(f"[0:a]volume={ed.get('engine_gain_db', -6)}dB[ea];[{m_in}:a]volume={mgain}dB,aresample=48000,"
+                     f"aformat=channel_layouts=stereo[ma];[ea][ma]amix=inputs=2:normalize=0:duration=first,"
+                     f"loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
 
-    run([FFMPEG, "-v", "error", "-y", *inputs, "-filter_complex", ";".join(chain), "-map", "[vout]", "-map", "[aout]",
-         "-t", f"{total:.3f}", *venc(a.encoder), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", a.out])
-    with open(os.path.splitext(a.out)[0] + ".cuts.txt", "w") as fh:
-        fh.write(f"# {os.path.basename(a.out)}: {total:.2f} s, cut grid {ed.get('bpm', 120)} BPM\n# cut times (s):\n")
-        fh.writelines(f"{s['start']:.3f}\n" for s in segs[1:])
-    if ed.get("lean_readout") == "json":
-        # Lean values for an external caption layer (HyperFrames): one list per clip, 0.1 s steps.
-        cache: dict = {}
-        out = []
-        for s in segs:
-            if s["clip"].get("lean"):
-                out.append({"start": round(s["start"], 3), "dur": round(s["dur"], 3),
-                            "vals": [round(float(v), 1) for v in seg_lean(s, cache)[1]]})
-        with open(os.path.splitext(a.out)[0] + ".lean.json", "w") as fh:
-            json.dump(out, fh)
-    print(f"wrote {a.out} ({total:.1f} s)")
-    if not a.keep:
-        shutil.rmtree(tmp, ignore_errors=True)
+        run([FFMPEG, "-v", "error", "-y", *inputs, "-filter_complex", ";".join(chain), "-map", "[vout]", "-map", "[aout]",
+             "-t", f"{total:.3f}", *venc(a.encoder), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", a.out])
+        with open(os.path.splitext(a.out)[0] + ".cuts.txt", "w") as fh:
+            fh.write(f"# {os.path.basename(a.out)}: {total:.2f} s, cut grid {ed.get('bpm', 120)} BPM\n# cut times (s):\n")
+            fh.writelines(f"{s['start']:.3f}\n" for s in segs[1:])
+        if ed.get("lean_readout") == "json":
+            # Lean values for an external caption layer (HyperFrames): one list per clip, 0.1 s steps.
+            cache: dict = {}
+            out = []
+            for s in segs:
+                if s["clip"].get("lean"):
+                    out.append({"start": round(s["start"], 3), "dur": round(s["dur"], 3),
+                                "vals": [round(float(v), 1) for v in seg_lean(s, cache)[1]]})
+            with open(os.path.splitext(a.out)[0] + ".lean.json", "w") as fh:
+                json.dump(out, fh)
+        print(f"wrote {a.out} ({total:.1f} s)")
+    finally:
+        if not a.keep:  # also on an ffmpeg failure (run() exits)
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

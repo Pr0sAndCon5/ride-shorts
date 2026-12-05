@@ -56,8 +56,6 @@ def main() -> int:
     if r.returncode:
         print("pip install failed; see the messages above.")
         return 1
-    with open(os.path.join(VENV, "INSTALLED_FROM"), "w") as fh:
-        fh.write(REFRAME360 + "\n")
     subprocess.run([py, "-c", "import reframe360.core, numpy, scipy, cv2; print('reframe360 OK')"], check=True)
 
     step("ffmpeg and ffprobe")

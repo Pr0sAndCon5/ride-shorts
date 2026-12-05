@@ -181,10 +181,9 @@ def main(argv=None) -> None:
     ap.add_argument("edit")
     ap.add_argument("out")
     ap.add_argument("--encoder", default=None, help="ffmpeg video encoder (default: video_encoder in the config)")
-    ap.add_argument("--nvenc", action="store_true", help="same as --encoder h264_nvenc")
     ap.add_argument("--keep", help="keep intermediate files in this folder")
     a = ap.parse_args(argv)
-    a.encoder = "h264_nvenc" if a.nvenc else (a.encoder or rs_config.load()["video_encoder"])
+    a.encoder = a.encoder or rs_config.load()["video_encoder"]
     with open(a.edit) as fh:
         ed = json.load(fh)
     base = os.path.dirname(os.path.abspath(a.edit))

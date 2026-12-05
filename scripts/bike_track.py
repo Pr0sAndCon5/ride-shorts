@@ -43,9 +43,6 @@ class BikeTracker:
         ta = np.clip(np.asarray(tv, float) + self.t0, self.fs["t_min"], self.fs["t_max"])
         return self.fs["slerp"](ta)
 
-    def set_ref(self, t: float, yaw: float, pitch: float) -> None:
-        self.d_cam = self._R(t).inv().apply(_dir(yaw, pitch))
-
     def add_refs(self, refs: list[tuple[float, float, float]]) -> None:
         """Average several sightings (reduces reading error)."""
         v = sum(self._R(t).inv().apply(_dir(y, p)) for t, y, p in refs)

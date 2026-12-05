@@ -133,5 +133,11 @@ Until a song is chosen, deliver the Short **music-ready**: cut on a steady tempo
 - `score_ride.py` uses reframe360 internals (`_flowstate_for_mode`, `_lowpass`); if the reframe360 pin in `setup.py` changes, rerun it on a known ride to check it still works.
 - Tested only on the X4. Other cameras: `references/cameras.md`.
 
-## Changing this skill
-This skill lives in a git repo shared with other riders. Keep it general: no one's machines, network addresses, folder layout, channel names or personal taste go in here (those belong in the user's config and preferences file). If you improve a script or the workflow, tell the user so they can commit and push it for everyone.
+## Problems and changes
+This skill comes from a public repo, [Pr0sAndCon5/ride-shorts](https://github.com/Pr0sAndCon5/ride-shorts). Keep it general: no one's machines, network addresses, folder layout, channel names or personal taste go in here (those belong in the user's config and preferences file).
+
+**When something breaks or looks wrong** (a script error, a render that doesn't match Insta360 Studio, a step in this file that's wrong or unclear), offer to report it as an issue on that repo, so it gets fixed for everyone:
+- Draft it and show the user before posting: what you ran, what happened (the error text, trimmed), what you expected, and the camera model and firmware, OS, Python and ffmpeg versions, and the skill's commit (`git rev-parse --short HEAD` in this folder).
+- Leave out anything personal: file paths beyond the file name, usernames, hostnames, addresses, footage links.
+- Post with `gh issue create --repo Pr0sAndCon5/ride-shorts --title "..." --body "..."` if the GitHub CLI is set up, or give the user the text and the link `https://github.com/Pr0sAndCon5/ride-shorts/issues/new`.
+- If you fixed it locally, include the diff in the issue. A fix the user wants to share can also go in as a pull request from their fork.

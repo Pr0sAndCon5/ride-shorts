@@ -35,7 +35,10 @@ To update: `git pull` in the skill folder, then run `setup.py` again if it chang
 The full workflow the agent follows is in [`SKILL.md`](SKILL.md).
 
 ## Your settings stay yours
-Machine paths, channels, upload rules and taste live in your own config and preferences file, outside this repo. The skill itself stays general, so everyone can pull updates without conflicts. If you or your agent improve a script, open a pull request.
+Machine paths, channels, upload rules and taste live in your own config and preferences file, outside this repo. The skill itself stays general, so everyone can pull updates without conflicts.
+
+## Problems and improvements
+Open an [issue](https://github.com/Pr0sAndCon5/ride-shorts/issues) with what you ran, what happened, and your camera model and firmware. Your agent will offer to draft one when something breaks. Improvements are welcome as pull requests from a fork; new camera calibrations especially (see [`references/cameras.md`](references/cameras.md)).
 
 ## Credits
 Built on [reframe360](https://github.com/joshp123/reframe360) by joshp123 (MIT), via an X4 fork. Full list: [`NOTICE.md`](NOTICE.md). MIT licensed ([`LICENSE`](LICENSE)).

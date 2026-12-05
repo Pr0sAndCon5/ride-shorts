@@ -119,14 +119,14 @@ def remote_rel(path: str, footage_dir: str | None) -> str:
 def render_remote(plan: dict, outdir: str, jobs: int, cfg: dict) -> None:
     rm = Remote(cfg["remote"])
     os.makedirs(outdir, exist_ok=True)
-    have = rm.run(f"mkdir -p {rm.root}/raw && cd {rm.root} && find raw -type f -printf '%p %s\\n'").stdout.replace("\0", "")
+    have = rm.run(f"mkdir -p {shlex.quote(rm.root + '/raw')} && cd {shlex.quote(rm.root)} && find raw -type f -printf '%p %s\\n'").stdout.replace("\0", "")
     sizes = dict(line.rsplit(" ", 1) for line in have.split("\n") if " " in line)
     for src in sorted({c["file"] for c in plan["clips"]}):
         rel = remote_rel(src, cfg.get("footage_dir"))
         if sizes.get(rel) == str(os.path.getsize(src)):
             continue
         print(f"copying {os.path.basename(src)} to {rm.host} ({os.path.getsize(src) / 1e9:.1f} GB)", flush=True)
-        rm.run(f"mkdir -p {rm.root}/{os.path.dirname(rel)}", check=True)
+        rm.run(f"mkdir -p {shlex.quote(rm.root + '/' + os.path.dirname(rel))}", check=True)
         subprocess.run(SCP + [src, f"{rm.host}:{rm.copy_root}/{rel}"], check=True)
 
     od = os.path.abspath(outdir)
@@ -136,10 +136,10 @@ def render_remote(plan: dict, outdir: str, jobs: int, cfg: dict) -> None:
     tmp = os.path.join(outdir, "_remote_plan.json")
     with open(tmp, "w") as fh:
         json.dump(remote_plan, fh)
-    rm.run(f"mkdir -p {rm.root}/jobs/{job}", check=True)
+    rm.run(f"mkdir -p {shlex.quote(f'{rm.root}/jobs/{job}')}", check=True)
     subprocess.run(SCP + [tmp, os.path.abspath(__file__), os.path.join(os.path.dirname(os.path.abspath(__file__)), "rs_config.py"), f"{rm.host}:{rm.copy_root}/jobs/{job}/"], check=True)
     t = time.time()
-    r = rm.run(f"cd {rm.root}/jobs/{job} && {rm.python} render_clips.py _remote_plan.json out --jobs {jobs} "
+    r = rm.run(f"cd {shlex.quote(f'{rm.root}/jobs/{job}')} && {rm.python} render_clips.py _remote_plan.json out --jobs {jobs} "
                f"--binary {rm.reframe360}")
     print(r.stdout.replace("\0", ""), end="")
     if r.returncode:

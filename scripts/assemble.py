@@ -21,7 +21,7 @@ Edit file (JSON):
 }
 Lean CSVs come from score_ride.py --signals. Times in "texts" are output-video seconds.
 
-  python3 assemble.py edit.json out.mp4 [--encoder h264_nvenc]   (default encoder: video_encoder in the config)
+  <ride-shorts python> assemble.py edit.json out.mp4 [--encoder h264_nvenc]   (default encoder: video_encoder in the config)
 """
 from __future__ import annotations
 

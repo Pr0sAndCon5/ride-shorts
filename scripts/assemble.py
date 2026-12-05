@@ -115,6 +115,13 @@ def lean_at(csv: str, times: np.ndarray, cache: dict) -> np.ndarray:
     return np.interp(times, d[:, 0], d[:, 1])
 
 
+def seg_lean(s: dict, cache: dict) -> tuple[np.ndarray, np.ndarray]:
+    """Output times (0.1 s steps from the segment start) and the lean at each."""
+    lean, c = s["clip"]["lean"], s["clip"]
+    ts = np.arange(0, s["dur"], 0.1)
+    return ts, lean_at(lean["csv"], lean["src_start"] + c["in"] + ts * c.get("speed", 1.0), cache)
+
+
 def ass_time(t: float) -> str:
     cs = int(round(t * 100))
     return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
@@ -138,12 +145,9 @@ def write_ass(ed: dict, segs: list[dict], path: str) -> None:
         lines.append(f"Dialogue: 2,{ass_time(t['start'])},{ass_time(t['end'])},{t.get('style', 'caption')},,0,0,0,,{fade}{t['text']}")
     cache: dict = {}
     for s in segs if ed.get("lean_readout", "ass") == "ass" else []:
-        lean = s["clip"].get("lean")
-        if not lean:
+        if not s["clip"].get("lean"):
             continue
-        ts = np.arange(0, s["dur"], 0.1)
-        src = lean["src_start"] + s["clip"]["in"] + ts * s["clip"].get("speed", 1.0)
-        vals = lean_at(lean["csv"], src, cache)
+        ts, vals = seg_lean(s, cache)
         for t, v in zip(ts, vals):
             a, b = s["start"] + t, s["start"] + min(t + 0.1, s["dur"])
             lines.append(f"Dialogue: 1,{ass_time(a)},{ass_time(b)},lean,,0,0,0,,{v:.0f}°")
@@ -264,12 +268,9 @@ def main(argv=None) -> None:
         cache: dict = {}
         out = []
         for s in segs:
-            lean = s["clip"].get("lean")
-            if lean:
-                ts = np.arange(0, s["dur"], 0.1)
-                src = lean["src_start"] + s["clip"]["in"] + ts * s["clip"].get("speed", 1.0)
+            if s["clip"].get("lean"):
                 out.append({"start": round(s["start"], 3), "dur": round(s["dur"], 3),
-                            "vals": [round(float(v), 1) for v in lean_at(lean["csv"], src, cache)]})
+                            "vals": [round(float(v), 1) for v in seg_lean(s, cache)[1]]})
         with open(os.path.splitext(a.out)[0] + ".lean.json", "w") as fh:
             json.dump(out, fh)
     print(f"wrote {a.out} ({total:.1f} s)")

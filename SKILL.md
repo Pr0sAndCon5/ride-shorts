@@ -21,18 +21,19 @@ All commands below run from this skill's folder; paths in them are examples.
 ## Ground rules (defaults; the user's preferences file wins)
 
 - **Format:** two kinds, both 10–60 s.
-  - **Mash-up** (the default): several moments cut together on the beat. High-energy, movie-shot feel: fast camera swings, low angles, quick cuts.
-  - **Story Short:** one continuous moment that tells a story, when a ride has one (another rider making room, a conversation at a light). Captions can carry the beats. These often do best.
+  - **Mash-up:** several moments cut together on the beat.
+  - **Story Short:** one continuous moment that tells a story, when a ride has one (another rider making room, a conversation at a light). Captions can carry the beats.
+  Ask which the user wants if their preferences don't say.
 - **Framing is free in both horizon modes.** Pick whatever view is most interesting for each moment: any yaw, pitch, FOV, and moves within a clip using keyframes (pans, push-ins, a swing from the road ahead to the rider, transitions between views). The horizon mode is the only other choice per clip, and it changes one thing: whether the frame rolls with the bike.
   - **horizon-level** (`--mode follow` or `world`): the frame doesn't roll with the bike; the horizon stays fixed relative to the landscape, so the bike visibly leans through corners. `follow` lets the view's heading glide along as the bike turns (keyframe yaw is relative to the bike's smoothed heading); `world` locks heading to the landscape (keyframe yaw is a fixed compass direction).
   - **bike-fixed** (`--mode bike`): the frame rolls with the bike, so the horizon tilts with the lean, like a helmet camera.
-- **Two versions per ride:** a YouTube Short and a Meta Reel (same file for Instagram and Facebook), slightly different: different song, different opening shot or clip order, different hook text. Never another app's logo or watermark in either.
+- **Platforms:** ask which platforms the Short is for (YouTube Shorts, Instagram/Facebook Reels, TikTok) and whether each gets its own version. Never another app's logo or watermark in any of them.
 - **Camera angles change between sessions.** Never carry a view direction from one ride to the next; work it out from each ride's contact sheets.
-- **Music:** baked in from the user's music library (`music_dir`) when there is one, cut on the beat, a different song per version. Without one, deliver music-ready (below).
+- **Music:** from the user's music library (`music_dir`) cut on the beat, or music-ready (below) for a song added later in an editor or the platform's app; ask if the preferences don't say.
 - **Keep the bottom quarter clear:** no text, readouts, flares or other effects in the bottom 25% of the frame (below y = 1440 on 1080×1920). YouTube and Instagram put the channel name, caption and buttons there. The like/comment/share buttons also run down the right edge (about the right 140 px, from mid-frame down). Check a frame of every Short with this in mind before sending a preview.
 - **Render at 1080×1920.** YouTube Shorts doesn't support 4K; revisit if it does.
 - **Folders:** `work_dir/<short-name>/` holds work in progress (rendered clips, edit files, caption builds; keep renders here, not in a scratch or temp folder, which may be small); `drafts_dir` holds finished files ready to upload; `posted_dir` holds anything uploaded or scheduled. Move a Short to `posted_dir` as soon as the user says it is up. Once a final is approved, delete superseded versions and side files from the work folder. Never write into the raw footage folders.
-- **Ask before adding text.** Propose any caption or title (wording, where it appears, style) and get the user's OK before burning it in. Data overlays like the live lean-angle readout are fine without asking. Avoid generic filler captions ("LEFT AND RIGHT"); text should add something the picture doesn't.
+- **Ask before adding text.** Propose any caption or title (wording, where it appears, style) and get the user's OK before burning it in. Text should add something the picture doesn't.
 - **The user approves** the moment picks and the preview before anything is final.
 
 ## Tools
@@ -95,7 +96,7 @@ Pick a song per version from `music_dir` that fits the mood and length (*not bui
 ```bash
 PY -I scripts/assemble.py edit.json short.mp4
 ```
-The edit file (format in `assemble.py`) lists clips with in/out points, `speed` (0.5 = motion-interpolated slow motion), transitions at the start of a clip (`flash`, `punch` zoom), an optional lens `flare` sweep, and an optional live **lean-angle readout** (from `score_ride.py --signals`). For finished Shorts leave `texts` empty and set `"lean_readout": "json"`: captions and the readout go on in step 5b (the built-in text is only for quick drafts). It grades lightly, mixes the engine audio under the music, and normalizes to about −14 LUFS. Make the YouTube and Meta versions differ as described above.
+The edit file (format in `assemble.py`) lists clips with in/out points, `speed` (0.5 = motion-interpolated slow motion), transitions at the start of a clip (`flash`, `punch` zoom), an optional lens `flare` sweep, and an optional live **lean-angle readout** (from `score_ride.py --signals`). For finished Shorts leave `texts` empty and set `"lean_readout": "json"`: captions and the readout go on in step 5b (the built-in text is only for quick drafts). It grades lightly, mixes the engine audio under the music, and normalizes to about −14 LUFS. If there are several versions, make them differ the way the user wants.
 
 ### 5b. Captions and titles (HyperFrames)
 1. **Ask first** (ground rules): propose the wording, timing and style of every caption or title.
@@ -103,26 +104,22 @@ The edit file (format in `assemble.py`) lists clips with in/out points, `speed` 
 3. Build `index.html` with the assembled Short as a muted background `<video class="clip">` and one `class="clip"` layer per caption (`data-start`, `data-duration`, `data-track-index`), a paused GSAP timeline registered as `window.__timelines["main"]`. HyperFrames lint rejects `letterSpacing` tweens and CSS transforms on elements GSAP animates (use `scaleX`, `x`, `y`, `clipPath`). A live number is a run of `tl.set(el, {textContent: ...}, t)` from the `.lean.json` that `assemble.py` writes.
 4. `hyperframes lint . && hyperframes render . -o out.mp4 --quiet`, then put the Short's audio back on with ffmpeg (`-map 0:v -map 1:a -c copy`). Fonts are fetched from Google Fonts at render time.
 
-**Default look** (tested and approved on real Shorts; the user's preferences may replace it): mature and understated, never word-arty or flashy. Warm off-white (`#f3e6d6`) taken from the footage, blocky type, **hard unblurred drop shadows**, a soft dark radial scrim behind text, left-to-right clip-path wipes and hairline rules that draw outward.
-- **Hook line:** Inter 400 uppercase, letter-spacing 0.3em, between two hairline rules, `text-shadow: 3px 4px 0 rgba(0,0,0,.65)` ("How low can we go?").
-- **Figures:** Barlow Condensed 600, large, `5px 6px 0` shadow, under a small spaced-caps label ("Deepest lean of the trip" / 32°; also the live lean readout: "Lean angle" label + figure, left side just above the bottom quarter).
-- **Titles:** Barlow Condensed 600 uppercase, 220 px, with a Barlow Semi Condensed 600 spaced-caps subtitle under a rule ("ST. GEORGE" / "Southern Utah").
-- **Place captions:** Barlow Semi Condensed 600 spaced caps over a rule; when the place changes, the old name slides and wipes out right on the cut and the new one wipes in.
-Worked example: `examples/captions_st_george_v3.py` builds two finished caption layers (title, place swap on a cut, hook, live readout, running-peak figure); copy its CSS and timing patterns.
+**Look:** follow the user's preferences file. With none, propose two or three distinct looks on a short preview first, and write the one they pick into their preferences file.
+Worked example: `examples/captions_st_george_v3.py` builds two finished caption layers (title, place swap on a cut, hook, live readout, running-peak figure); reuse its structure and timing techniques, not its look.
 
 ### 6. Preview, approve, export (*not built*: export script)
-Show the user both previews. After approval, export each for its platform (1080×1920, H.264, AAC, loudness about −14 LUFS) and give them, per version:
+Show the user the previews. After approval, export each for its platform (1080×1920, H.264, AAC, loudness about −14 LUFS) and give them, per version:
 - the file
 - the music credit for the description (from the track's license or credit file, when the license requires one)
 - for a Meta version where they want a trending in-app song instead: export without music and give an upload card (song BPM and mood to match, where the song should start, music vs original-audio volume).
-- the upload copy: a YouTube title, description and tags, and one Reel caption shared by Instagram and Facebook, following the user's copy rules (preferences file and the config's `copy` section). Check every piece with `scripts/check_copy.py` (`--description` for the YouTube description, `--meta` for the Reel caption, no flag for titles and tags); it flags three-item lists, staccato fragment triads, em dashes, hype words and the user's required links or hashtags.
+- the upload copy per platform (e.g. a YouTube title, description and tags; a Reel caption), following the user's copy rules (preferences file and the config's `copy` section). Check every piece with `scripts/check_copy.py` (`--description` for the YouTube description, `--meta` for the Reel caption, no flag for titles and tags); it flags three-item lists, staccato fragment triads, em dashes, hype words and the user's required links or hashtags.
 
 ## Styles
-Propose something fresh for each Short (different caption looks, pacing, transitions, framing ideas) and say what you're trying, unless the user's preferences say otherwise. Patterns that worked:
-- **Trends and meme formats:** e.g. "How it looks vs how it feels": ordinary-looking POV riding labeled "How It Looks", then a hard cut to something dramatic labeled "How It Feels". Before proposing one, check what's trending now (search recent motorcycle Shorts) and say where the idea came from.
-- **Pendulum mash-up:** the view starts centered on the bike, swings out to scenery on one side, swings back through the bike, and the cut lands exactly when the bike is centered; the next clip continues the swing out the other side to different scenery, and so on. Timing that works: **a rapid, smooth whip through the bike and a long, slow hang on the landscape** (about 2 s on the landscape, a split second on the bike). `moves.py pendulum --hang 0.85` over 3 s (6 beats at 120 BPM) gives about 1.8 s near the apex and about 0.25 s near the bike. Keep `--amp`, `--dur` and `--hang` the same for every clip so the swing speed matches across cuts, take the center from `bike_track.py` at the clip's start and end (`--center`, `--center-end`), and put the apex (mid-clip) on the scenery. Put the cuts on beats.
-- **Zoom jump cuts:** each clip closes in tight on the bike and rider, cut, and the next opens tight and pulls out wide to the action. Do it as a real reframe (FOV about 55 → 100 → 55 over the clip; 40 is too dramatic), eased, aimed with `bike_track.py`, pitched up a little when tight so the rider is in it, not a digital scale. A short white flash on the cut is fine.
-- **Lens flares:** use sparingly, if at all.
+Follow the user's preferences file. Otherwise propose something for each Short (caption looks, pacing, transitions, framing ideas), say what you're trying, and offer to save what they like. Techniques the scripts support:
+- **Trends and meme formats:** check what's trending in motorcycle Shorts before proposing one, and say where the idea came from.
+- **Pendulum mash-up:** the view starts centered on the bike, swings out to scenery on one side and back through the bike, and the cut lands when the bike is centered; the next clip swings out the other side. `moves.py pendulum` writes the keyframes; `--hang` sets how long the view lingers at the far point versus whipping through the center. Keep `--amp`, `--dur` and `--hang` the same for every clip so the swing speed matches across cuts, take the center from `bike_track.py` at the clip's start and end (`--center`, `--center-end`), put the apex (mid-clip) on the scenery and the cuts on beats.
+- **Zoom jump cuts:** each clip closes in tight on the bike, cut, and the next opens tight and pulls out wide. `moves.py zoomcut` does it as a real reframe (FOV keyframes, eased), aimed with `bike_track.py`, not a digital scale.
+- **Lens flares and flashes:** `assemble.py` `flare` and `fx` options.
 
 ## Music-ready output
 Until a song is chosen, deliver the Short **music-ready**: cut on a steady tempo grid (`"bpm"`), with ride audio only (`"click": false`, ride audio at about −20 LUFS so a song fits on top), plus the `.cuts.txt` that `assemble.py` writes (cut times and BPM), so a song at that tempo can be laid in an editor or an app's music picker and land on the cuts. Use `"click": true` for a review copy where the cuts are audible.

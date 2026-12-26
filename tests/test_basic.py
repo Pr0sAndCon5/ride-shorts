@@ -6,6 +6,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 import check_copy  # noqa: E402
+import render_clips  # noqa: E402
 import score_ride  # noqa: E402
 
 
@@ -23,7 +24,19 @@ def test_check_copy_triad():
     assert any("three-item list" in x for x in check_copy.check("Red rock, tight bends and big skies", rules=rules))
 
 
+def test_v5_keyframes_cover_the_clip():
+    clip = {"name": "c", "start": 10, "end": 14, "keyframes": [{"t": 11, "yaw": 5, "ease": "cubic"}]}
+    assert render_clips.v5_keyframes(clip) == [{"t": 10, "yaw": 5}, {"t": 11, "yaw": 5}, {"t": 14, "yaw": 5}]
+    clip["keyframes"] = [{"t": 9, "yaw": 0}, {"t": 14, "yaw": 5}]
+    try:
+        render_clips.v5_keyframes(clip)
+    except ValueError:
+        return
+    raise AssertionError("keyframes outside the clip must fail")
+
+
 if __name__ == "__main__":
+    test_v5_keyframes_cover_the_clip()
     test_find_moments()
     test_check_copy_triad()
     print("ok")

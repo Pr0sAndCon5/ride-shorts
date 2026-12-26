@@ -4,16 +4,22 @@ ride-shorts is tuned and tested on the **Insta360 X4** (firmware v1.9.21). Other
 
 This guide is for the agent doing that work, and for the rider sitting next to it.
 
-## What's camera-specific
+## reframe360 0.5 (the default renderer)
+
+It reads the lens window, lens guard, track order, frame timing and sensor readout from each file, so it has no per-camera table. It is tested by its author on the X4, X4 Air, X5 and X6; X3 and older don't work. If a render from it looks wrong, there is nothing to calibrate: report it (compare it with Studio as below first).
+
+Everything below is about **reframe360-py**, the older Python version, which still does `bike` mode, scoring and bike tracking.
+
+## What's camera-specific in reframe360-py
 
 All of these live in reframe360's `src/reframe360/core.py` (the version `setup.py` pins). The camera model is read from each file's metadata, so per-camera values are keyed by the model name the file reports (`"Insta360 X4"`).
 
 | What | Where in reframe360 | X4 value | Symptom when wrong |
 |---|---|---|---|
 | **Which video track is which lens** (files that hold both lenses as two tracks) | `DUAL_TRACK_ORDER` | `(1, 0)`, swapped | Front and back of the sphere swapped or mirrored; the view points the wrong way; horizon leveling fights the picture. |
-| **IMU-to-video time offset** | `DEFAULT_IMU_OFFSET_MS`, or `--imu-offset-ms` per render | −167 ms | Distant scenery bounces or wobbles after every bump; corrections arrive late or early. |
+| **IMU-to-video time offset** | `DEFAULT_IMU_OFFSET_MS`, or `--imu-offset-ms` per render | 0 (the old −167 ms was 5 exposures logged before the first video frame, now skipped) | Distant scenery bounces or wobbles after every bump; corrections arrive late or early. |
 | **Rolling-shutter bands** | `RS_BANDS` (`--no-rs` turns it off) | 32 | Stair-step wobble in distant scenery under vibration. |
-| **Lens focal correction** | `FOCAL_SCALE_BY_REF`, keyed by the calibration reference size | 1.08 for the X4's 16000×6000 | A strip of the scene missing or doubled at the lens seam; straight lines kink crossing the seam. |
+| **Lens focal correction** | `FOCAL_SCALE_BY_REF`, keyed by the calibration reference size | 1.08 for the X4's 16000×6000 with its lens guard on (6000/5632 for the recorded window × 1.015 for the guard; without a guard about 1.065) | A strip of the scene missing or doubled at the lens seam; straight lines kink crossing the seam. |
 | **Usable image circle** | `R_MAX_FRAC_BY_REF` | 0.499 | Black or smeared edges near the seam. |
 | **Seam blend** | `--seam-blend-deg`, `--blend-levels` (ride-shorts sets 8° and 5) | same | A hard line, or a color/brightness step, where the lenses meet. |
 | **File layout** | how `.insv` / `.lrv` are read | one `.insv` with both lenses as two 2880×2880 tracks, plus an `.lrv` showing both fisheyes side by side | Files fail to open, or only one lens shows. Some older models store each lens in its own file; check yours. |
@@ -47,7 +53,7 @@ The single most useful thing the rider can give the agent is **the same moment e
    Compare the frames in pairs: horizon angle, how still distant scenery stays over bumps, the seam (gap, doubling, hard line), field of view and edge distortion, color.
 3. Fix one thing at a time, in this order, re-rendering the same window each time:
    1. **Lens order and orientation** (`DUAL_TRACK_ORDER`): the picture must point the same way as Studio's before anything else means anything.
-   2. **IMU offset** (`--imu-offset-ms`, then `DEFAULT_IMU_OFFSET_MS`): sweep in steps (e.g. −250 to +50 ms by 25, then by 5 around the best) and pick the value where distant scenery holds stillest over bumps. Measure it, don't eyeball it: track a few distant features and minimize their frame-to-frame jitter.
+   2. **IMU offset** (`--imu-offset-ms`, then `DEFAULT_IMU_OFFSET_MS`): sweep in steps (e.g. −100 to +100 ms by 25, then by 5 around the best) and pick the value where distant scenery holds stillest over bumps. Measure it, don't eyeball it: track a few distant features and minimize their frame-to-frame jitter.
    3. **Rolling shutter** (`RS_BANDS`, `--no-rs` to compare): needs the sensor readout time from the file's metadata.
    4. **Focal correction and image circle** (`FOCAL_SCALE_BY_REF`, `R_MAX_FRAC_BY_REF`): match what Studio shows at the seam; edge correlation across the lens overlap is a good objective measure.
    5. **Seam blend**: only after the geometry is right.

@@ -22,7 +22,9 @@ DEFAULTS: dict = {
     "drafts_dir": None,        # finished files ready to post
     "posted_dir": None,        # anything uploaded or scheduled
     "preferences_file": None,  # the user's own editing preferences (Markdown); overrides the skill's defaults
-    "reframe360": None,        # path to the reframe360 command; default: the one setup.py installed
+    "reframe360": None,        # path to the reframe360 0.5 command; default: the one setup.py installed
+    "reframe360_py": None,     # path to the older Python reframe360 (bike mode); default: setup.py's venv
+    "grade": None,             # color of rendered clips: "rec709", "none" or a .cube; default: assets/ride-look.cube
     "python": None,            # Python with reframe360, numpy, scipy, opencv; default: setup.py's venv
     "video_encoder": "libx264",  # e.g. h264_nvenc (NVIDIA), h264_videotoolbox (Mac), h264_qsv (Intel)
     "render_jobs": 2,          # clips rendered at once (~2.5 GB RAM each at 1080x1920 from .insv)
@@ -68,7 +70,10 @@ def load() -> dict:
         if cfg.get(k):
             cfg[k] = os.path.expanduser(cfg[k])
     cfg["work_dir"] = cfg["work_dir"] or os.path.join(os.path.expanduser("~"), "ride-shorts-work")
-    cfg["reframe360"] = cfg["reframe360"] or (venv_bin("reframe360") if os.path.exists(venv_bin("reframe360")) else "reframe360")
+    cfg["reframe360_py"] = cfg["reframe360_py"] or (venv_bin("reframe360") if os.path.exists(venv_bin("reframe360")) else "reframe360-py")
+    v5 = os.path.join(SKILL_DIR, "bin", "reframe360")
+    cfg["reframe360"] = cfg["reframe360"] or (v5 if os.path.exists(v5) else cfg["reframe360_py"])
+    cfg["grade"] = os.path.expanduser(cfg["grade"] or os.path.join(SKILL_DIR, "assets", "ride-look.cube"))
     cfg["python"] = cfg["python"] or (venv_bin("python") if os.path.exists(venv_bin("python")) else sys.executable)
     cfg["_path"] = path
     cfg["_found"] = os.path.exists(path)

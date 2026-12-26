@@ -12,7 +12,7 @@ The user rides with an Insta360 X-series camera on a stick mounted to the bike. 
 ## 0. Before the first ride (every session)
 
 1. **Config:** run `python3 scripts/rs_config.py` (Windows: `py`). It prints the config file's location and the effective settings. If `footage_dir` is unset, ask the user where their rides are and offer to write it. Key meanings: `references/config.md`.
-2. **Setup:** if the config's `python` points outside `.venv/` or `.venv/` is missing, run `setup.py` from this folder (it installs reframe360 into `.venv/` and checks ffmpeg). Below, `PY` means the config's `python` and `R360` its `reframe360`.
+2. **Setup:** if the config's `python` points outside `.venv/` or `.venv/` is missing, run `setup.py` from this folder (it installs reframe360 into `.venv/` and, on Linux, `bin/`, and checks ffmpeg). Below, `PY` means the config's `python`, `R360` its `reframe360` (version 0.5) and `R360PY` its `reframe360_py` (the older Python version, kept for `bike` mode and for computers without 0.5). If `R360 --version` fails, `R360` is the Python version too: use the `R360PY` commands.
 3. **The user's preferences:** if `preferences_file` is set, read it now. It overrides every default in this file (style, captions, folders, upload copy). Write new taste notes there, with the user's OK.
 4. **Camera:** the skill is tuned and tested on the **Insta360 X4**. If `camera` is anything else (X3, X5, ONE X2, a future model), read `references/cameras.md` before rendering: lens geometry, IMU timing and stabilization may need adjusting, and the guide says how to calibrate against Insta360 Studio exports.
 
@@ -26,7 +26,7 @@ All commands below run from this skill's folder; paths in them are examples.
   Ask which the user wants if their preferences don't say.
 - **Framing is free in both horizon modes.** Pick whatever view is most interesting for each moment: any yaw, pitch, FOV, and moves within a clip using keyframes (pans, push-ins, a swing from the road ahead to the rider, transitions between views). The horizon mode is the only other choice per clip, and it changes one thing: whether the frame rolls with the bike.
   - **horizon-level** (`--mode follow` or `world`): the frame doesn't roll with the bike; the horizon stays fixed relative to the landscape, so the bike visibly leans through corners. `follow` lets the view's heading glide along as the bike turns (keyframe yaw is relative to the bike's smoothed heading); `world` locks heading to the landscape (keyframe yaw is a fixed compass direction).
-  - **bike-fixed** (`--mode bike`): the frame rolls with the bike, so the horizon tilts with the lean, like a helmet camera.
+  - **bike-fixed** (`--mode bike`): the frame rolls with the bike, so the horizon tilts with the lean, like a helmet camera. Rendered by `R360PY`, so it is about 6 times slower.
 - **Platforms:** ask which platforms the Short is for (YouTube Shorts, Instagram/Facebook Reels, TikTok) and whether each gets its own version. Never another app's logo or watermark in any of them.
 - **Camera angles change between sessions.** Never carry a view direction from one ride to the next; work it out from each ride's contact sheets.
 - **Music:** from the user's music library (`music_dir`) cut on the beat, or music-ready (below) for a song added later in an editor or the platform's app; ask if the preferences don't say.
@@ -41,7 +41,7 @@ All commands below run from this skill's folder; paths in them are examples.
 | What | Where |
 |---|---|
 | Raw rides | `footage_dir`: one folder per ride or trip, holding the camera's recording folders with `VID_*.insv` (full res; on the X4 both lenses in one file) and `LRV_*.lrv` (low-res proxy, same motion data). A long recording is split into consecutive ~30-min files (`_034`, `_035`); times restart at 0 in each file. |
-| reframe360 | `R360` (installed by `setup.py`, pinned in it). Renders flat views from the sphere with IMU horizon lock. |
+| reframe360 | `R360` renders flat views and contact sheets from the sphere with IMU horizon lock. `R360PY` renders `bike` mode, and `PY` imports it to read motion data. |
 | ffmpeg | on PATH. `assemble.py` encodes with `video_encoder` (libx264 everywhere; `h264_nvenc`, `h264_videotoolbox` or `h264_qsv` are much faster where available). |
 | HyperFrames (optional) | [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes): renders HTML/GSAP compositions to video, for captions and titles (step 5b). Needs Node 22+ and Chrome; tested with 0.10.10. |
 | Scripts here | `score_ride.py` (moments), `bike_track.py` (where the bike is on the sphere at any time), `moves.py` (keyframes for the pendulum and zoom-cut moves), `render_clips.py` (parallel renders, here or `--remote`), `assemble.py` (cuts, transitions, VFX, text, audio), `check_copy.py` (upload copy). Run the ones that import numpy/cv2 with `PY`. |
@@ -59,14 +59,15 @@ The scores only know about leaning and turning. They can't see scenery, other ri
 ### 2. Look at the candidates
 For each promising corner or section, and a few samples across long riding stretches, render a horizon-leveled 360 contact sheet and look at it:
 ```bash
-R360 inspect-sphere <file.lrv> sheet.jpg --times 141,143,145 --mode follow
+R360 inspect-sphere <file.lrv> -o sheet.jpg -t 141,143,145 --mode follow
+# for bike mode: R360PY inspect-sphere <file.lrv> sheet.jpg --times 141,143,145 --mode bike
 ```
 Look actively for the things the motion data can't find:
 - **Landscapes:** canyons, red rock, cliffs, water, big views, dramatic light or sky. A great landscape is worth a clip even on a straight road; consider a wide FOV or a slow pan across it.
 - **People moments:** interactions are often the strongest material. Check every stop the scorer lists for other riders or people nearby: conversations at a red light, a wave, someone admiring the bike. The camera's own audio is mostly wind, so a conversation needs caption quote boxes unless the user records with external mics.
 - **Other riders doing something interesting:** a rider close behind or alongside, someone leaning hard through the same corner, passing, waving, a group strung out through switchbacks. Track them with keyframes if they move across the sphere.
 
-To find these, sample contact sheets across the long riding stretches the scorer skipped (pass `--times` a list every 15–30 s across a stretch; batch 6–9 views per sheet), not only at scored corners, then look closer at anything promising.
+To find these, sample contact sheets across the long riding stretches the scorer skipped (pass `-t` a list every 15–30 s across a stretch; batch 6–9 views per sheet, 18 at most), not only at scored corners, then look closer at anything promising.
 
 The sheet shows the full sphere with a yaw/pitch grid and the lens seam. Don't assume yaw 0 is the road ahead: it depends on how the camera sat on the stick that day (on the X4 test rides the rider faced the camera around yaw +30 to +60), so read directions off the grid. To check a framing idea, pass `--keyframes '[{"t":143,"yaw":20,"pitch":-10,"fov":100}]'` to draw the crop box.
 
@@ -83,13 +84,13 @@ Write a plan (one entry per clip: source file, start/end, mode, keyframes; forma
 python3 scripts/render_clips.py plan.json clips/               # this computer
 python3 scripts/render_clips.py plan.json clips/ --remote      # a second computer set up in the config (optional)
 ```
-Keyframes take `t` (seconds in the source file), `yaw`, `pitch`, `roll`, `fov`. Two keyframes ease smoothly (good for a push-in: fov 100 → 84); three or more follow a curve smoothed by `smooth_pan` seconds (set 0 for generated moves so they're followed exactly). `moves.py pendulum` writes the keyframes for a pendulum swing.
+Keyframes take `t` (seconds in the source file), `yaw`, `pitch`, `roll`, `fov`. Moves ease smoothly between keyframes and pass exactly through each one (good for a push-in: fov 100 → 84). Keyframes must stay within the clip's start and end. `moves.py pendulum` writes the keyframes for a pendulum swing.
 
 Before rendering, check aim cheaply: render a 0.2 s, 270×480 frame at each clip's first keyframe (a plan of tiny clips) and look at them as one grid.
 
-Preview first: render the plan at 360×640 from the `.lrv` files and check framing on start/middle/end frames before the full-res render. Full res from the `.insv` is slow (reframe360 runs on the CPU; 3 s of 1080×1920 took about 2–4 minutes on test machines), and each full-res job needs about 2.5 GB of memory, so set `--jobs` (or `render_jobs`) to fit. Leave a little handle (0.5 s) at each end for beat-snapping.
+Preview first: render the plan at 360×640 from the `.lrv` files and check framing on start/middle/end frames before the full-res render. Full res from the `.insv` runs on the CPU: 3 s of 1080×1920 took about 30–40 s on a 4-core mini PC and about 1 GB of memory per job (`bike` mode: 4 minutes and 2.5 GB), so set `--jobs` (or `render_jobs`) to fit. Leave a little handle (0.5 s) at each end for beat-snapping.
 
-`render_clips.py` sets a soft lens-seam blend (8°, 5 levels; reframe360's own 3.5° default leaves a sharp visible line). On the X4, don't set `imu_offset_ms`: the pinned reframe360 defaults the X4 to −167 ms with 32 rolling-shutter bands, which keeps distant scenery from bouncing. Other cameras: `references/cameras.md`.
+`render_clips.py` colors clips with `assets/ride-look.cube` (more contrast and saturation than the camera; set `grade` in the config or per clip to `rec709` for the camera's own color) and adds no motion blur to camera moves (`"shutter_angle": 180` per clip for a film-like blur on fast swings). Lens seam, timing and rolling shutter come from the file; there is nothing to tune on the X4. Other cameras: `references/cameras.md`.
 
 ### 5. Assemble on the beat
 Pick a song per version from `music_dir` that fits the mood and length (*not built*: beat detection; until then use a steady tempo, `"bpm"` in the edit, which lays down a click track). Make each clip a whole number of beats (at 120 BPM: 2 s = 4 beats), put the strongest moment first (the hook, first 1–2 s), and keep each clip 1.5–5 s. Then:
@@ -127,7 +128,7 @@ Until a song is chosen, deliver the Short **music-ready**: cut on a steady tempo
 ## Known limits
 - No acceleration or braking detection: without GPS the accelerometer can't separate them from pitch.
 - Suspension bounce (up-and-down camera movement) isn't removed; only rotation is stabilized.
-- `score_ride.py` uses reframe360 internals (`_flowstate_for_mode`, `_lowpass`); if the reframe360 pin in `setup.py` changes, rerun it on a known ride to check it still works.
+- `score_ride.py` uses reframe360 internals (`_flowstate_for_mode`, `_lowpass`); if the Python reframe360 pin (`REFRAME360`) in `setup.py` changes, rerun it on a known ride to check it still works.
 - Tested only on the X4. Other cameras: `references/cameras.md`.
 
 ## Problems and changes

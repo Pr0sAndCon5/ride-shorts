@@ -5,9 +5,12 @@ Plan file (JSON):
    "clips": [{"name": "c01", "file": "<footage_dir>/<ride>/<folder>/VID_..._040.insv",
               "start": 615, "end": 617, "mode": "follow", "keyframes": [...],
               "smooth_pan": 0}, ...]}
-Optional per clip: "smooth_pan" (default 0.35), "imu_offset_ms", "seam_blend_deg" (default 8: a soft
-seam; reframe360's own default 3.5 leaves a sharp line), "blend_levels" (default 5) and "extra" (any
-other reframe360 flags, e.g. ["--no-rs"]).
+Optional per clip: "shutter_angle" (default 0 = no motion blur on camera moves; 180 = film-like),
+"grade" ("rec709", "none" or a .cube file; default: the config's "grade") and "extra" (any other
+reframe360 flags). Files ending in .lrv render as quick drafts, at most 640 px on the long side.
+"mode": "bike" is rendered by reframe360-py (the older Python version), and so is everything when
+reframe360 0.5 isn't installed. Those also take "smooth_pan" (default 0.35), "seam_blend_deg" (8) and
+"blend_levels" (5), and ignore "shutter_angle" and "grade".
 
 This computer:   python3 render_clips.py plan.json OUTDIR [--jobs N]
 Remote computer: python3 render_clips.py plan.json OUTDIR --remote [--jobs N]
@@ -17,7 +20,7 @@ Remote computer: python3 render_clips.py plan.json OUTDIR --remote [--jobs N]
   it yourself first. Source files it doesn't have yet are copied over (once; checked by size), the
   clips render there, and come back into OUTDIR.
 
-Memory: a full-res (1080x1920 from .insv) render uses about 2.5 GB, so pick --jobs to fit (default:
+Memory: a full-res (1080x1920 from .insv) render uses about 1 GB (2.5 GB in reframe360-py), so pick --jobs to fit (default:
 "render_jobs" in the config, or the remote's "jobs"). Clips already rendered in OUTDIR with the same
 settings are skipped, so a failed run can simply be rerun.
 """
@@ -39,7 +42,37 @@ SSH = ["ssh", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR"]
 SCP = ["scp", "-q", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR"]
 
 
-def reframe_cmd(binary: str, clip: dict, src: str, out: str, w: int, h: int) -> list[str]:
+def is_v5(binary: str) -> bool:
+    """reframe360 0.5+ (the Python version has no --version and exits with an error)."""
+    try:
+        return subprocess.run([binary, "--version"], capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
+def v5_keyframes(clip: dict) -> list[dict]:
+    """0.5 renders from the first keyframe to the last, so hold them out to the clip's start and end."""
+    kfs = [{k: v for k, v in kf.items() if k != "ease" or v == "linear"} for kf in clip["keyframes"]]
+    start, end = clip["start"], clip["end"]
+    if kfs[0]["t"] < start - 0.02 or kfs[-1]["t"] > end + 0.02:
+        raise ValueError(f"{clip['name']}: keyframes run outside start-end ({start}-{end})")
+    if kfs[0]["t"] > start + 0.02:
+        kfs.insert(0, {**kfs[0], "t": start})
+    if kfs[-1]["t"] < end - 0.02:
+        kfs.append({**kfs[-1], "t": end})
+    return kfs
+
+
+def v5_cmd(binary: str, clip: dict, src: str, out: str, w: int, h: int, grade: str) -> list[str]:
+    cmd = [binary, "reframe-clip", src, "-o", out, "--keyframes", json.dumps(v5_keyframes(clip)),
+           "--width", str(w), "--height", str(h), "--mode", clip.get("mode", "follow"),
+           "--grade", clip.get("grade", grade), "--shutter-angle", str(clip.get("shutter_angle", 0))]
+    if src.lower().endswith(".lrv"):
+        cmd.append("--draft")  # otherwise it renders from the .insv beside it
+    return cmd + [str(x) for x in clip.get("extra", [])]
+
+
+def py_cmd(binary: str, clip: dict, src: str, out: str, w: int, h: int) -> list[str]:
     cmd = [binary, "reframe", src, out, "--keyframes", json.dumps(clip["keyframes"]),
            "--start", str(clip["start"]), "--end", str(clip["end"]), "--width", str(w), "--height", str(h),
            "--mode", clip.get("mode", "follow"), "--smooth-pan", str(clip.get("smooth_pan", 0.35))]
@@ -50,14 +83,18 @@ def reframe_cmd(binary: str, clip: dict, src: str, out: str, w: int, h: int) -> 
     return cmd
 
 
-def render_local(plan: dict, outdir: str, jobs: int, binary: str = "reframe360") -> None:
+def render_local(plan: dict, outdir: str, jobs: int, binary: str, py_binary: str, grade: str) -> None:
     os.makedirs(outdir, exist_ok=True)
     w, h = plan.get("width", 1080), plan.get("height", 1920)
+    v5 = is_v5(binary)
 
     def one(clip):
         t = time.time()
         out = os.path.join(outdir, clip["name"] + ".mp4")
-        cmd = reframe_cmd(binary, clip, clip["file"], out, w, h)
+        if v5 and clip.get("mode") != "bike":
+            cmd = v5_cmd(binary, clip, clip["file"], out, w, h, grade)
+        else:
+            cmd = py_cmd(py_binary, clip, clip["file"], out, w, h)
         # Sidecar written only after success: a killed render or a changed plan/size re-renders.
         sidecar = out + ".cmd"
         if os.path.exists(out) and os.path.exists(sidecar):
@@ -83,7 +120,7 @@ def render_local(plan: dict, outdir: str, jobs: int, binary: str = "reframe360")
 
 class Remote:
     """config["remote"]: {"host": "user@host", "shell": "bash -lc {cmd}", "quote": "single",
-    "root": "/home/user/ride-shorts", "copy_root": null, "reframe360": "reframe360",
+    "root": "/home/user/ride-shorts", "copy_root": null, "reframe360": "reframe360", "reframe360_py": "reframe360-py",
     "python": "python3", "jobs": 4}"""
 
     def __init__(self, cfg: dict):
@@ -93,6 +130,7 @@ class Remote:
         self.root = cfg["root"].rstrip("/")                          # as the remote shell sees it
         self.copy_root = (cfg.get("copy_root") or cfg["root"]).rstrip("/")  # as scp sees it
         self.reframe360 = cfg.get("reframe360", "reframe360")
+        self.reframe360_py = cfg.get("reframe360_py", "reframe360-py")
         self.python = cfg.get("python", "python3")
         self.jobs = cfg.get("jobs")
 
@@ -133,14 +171,19 @@ def render_remote(plan: dict, outdir: str, jobs: int, cfg: dict) -> None:
     job = f"{os.path.basename(os.path.dirname(od))}-{os.path.basename(od)}"  # e.g. demo2-full, unique per project
     remote_plan = {**plan, "clips": [{**c, "file": f"{rm.root}/{remote_rel(c['file'], cfg.get('footage_dir'))}"}
                                      for c in plan["clips"]]}
+    grades = {g for g in [cfg["grade"], *(c.get("grade") for c in plan["clips"])] if g and g.endswith(".cube")}
+    for c in remote_plan["clips"]:  # .cube files travel with the job
+        if c.get("grade") in grades:
+            c["grade"] = os.path.basename(c["grade"])
     tmp = os.path.join(outdir, "_remote_plan.json")
     with open(tmp, "w") as fh:
         json.dump(remote_plan, fh)
     rm.run(f"mkdir -p {shlex.quote(f'{rm.root}/jobs/{job}')}", check=True)
-    subprocess.run(SCP + [tmp, os.path.abspath(__file__), os.path.join(os.path.dirname(os.path.abspath(__file__)), "rs_config.py"), f"{rm.host}:{rm.copy_root}/jobs/{job}/"], check=True)
+    subprocess.run(SCP + [tmp, os.path.abspath(__file__), os.path.join(os.path.dirname(os.path.abspath(__file__)), "rs_config.py"), *sorted(grades), f"{rm.host}:{rm.copy_root}/jobs/{job}/"], check=True)
     t = time.time()
     r = rm.run(f"cd {shlex.quote(f'{rm.root}/jobs/{job}')} && {rm.python} render_clips.py _remote_plan.json out --jobs {jobs} "
-               f"--binary {rm.reframe360}")
+               f"--binary {rm.reframe360} --py-binary {rm.reframe360_py} "
+               f"--grade {shlex.quote(os.path.basename(cfg['grade']))}")
     print(r.stdout.replace("\0", ""), end="")
     if r.returncode:
         print(r.stderr.replace("\0", "")[-1500:], file=sys.stderr)
@@ -157,6 +200,8 @@ def main(argv=None) -> None:
     ap.add_argument("--jobs", type=int, default=None)
     ap.add_argument("--remote", action="store_true", help="render on the computer set in config.json \"remote\"")
     ap.add_argument("--binary", default=None, help="reframe360 command (default: from the config)")
+    ap.add_argument("--py-binary", default="reframe360-py", help="reframe360-py command, used with --binary")
+    ap.add_argument("--grade", default="rec709", help="default grade, used with --binary")
     a = ap.parse_args(argv)
     with open(a.plan) as fh:
         plan = json.load(fh)
@@ -166,10 +211,10 @@ def main(argv=None) -> None:
             sys.exit(f"--remote needs a \"remote\" section in {cfg['_path']} (see config.example.json)")
         render_remote(plan, a.outdir, a.jobs or cfg["remote"].get("jobs") or 4, cfg)
     elif a.binary:  # called on a remote by render_remote, or by hand: no config needed
-        render_local(plan, a.outdir, a.jobs or 2, a.binary)
+        render_local(plan, a.outdir, a.jobs or 2, a.binary, a.py_binary, a.grade)
     else:
         cfg = rs_config.load()
-        render_local(plan, a.outdir, a.jobs or cfg["render_jobs"], cfg["reframe360"])
+        render_local(plan, a.outdir, a.jobs or cfg["render_jobs"], cfg["reframe360"], cfg["reframe360_py"], cfg["grade"])
 
 
 if __name__ == "__main__":

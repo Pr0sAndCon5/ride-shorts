@@ -18,7 +18,7 @@ Works on Windows, macOS and Linux. Rendering runs on the CPU and is slow at full
    git clone https://github.com/Pr0sAndCon5/ride-shorts.git ~/.claude/skills/ride-shorts
    ```
    (Windows: `%USERPROFILE%\.claude\skills\ride-shorts`.)
-2. Run setup from that folder: `python3 setup.py` (Windows: `py setup.py`). It installs the 360 renderer into a private `.venv`, checks FFmpeg and creates your config file.
+2. Run setup from that folder: `python3 setup.py` (Windows: `py setup.py`). It installs the 360 renderer inside this folder (on Linux a version about 6 times faster; Windows users get it by running the skill in WSL), checks FFmpeg and creates your config file.
 3. Edit your config (setup prints where it is): set `footage_dir` to where your rides are, and `camera` if yours isn't an X4. Optionally copy [`references/preferences-template.md`](references/preferences-template.md) somewhere, fill it in and point `preferences_file` at it.
 4. In Claude Code: "make a Short from Saturday's ride".
 
@@ -41,4 +41,4 @@ Machine paths, channels, upload rules and taste live in your own config and pref
 Open an [issue](https://github.com/Pr0sAndCon5/ride-shorts/issues) with what you ran, what happened, and your camera model and firmware. Your agent will offer to draft one when something breaks. Improvements are welcome as pull requests from a fork; new camera calibrations especially (see [`references/cameras.md`](references/cameras.md)).
 
 ## Credits
-Built on [reframe360](https://github.com/joshp123/reframe360) by joshp123 (MIT), via an X4 fork. Full list: [`NOTICE.md`](NOTICE.md). MIT licensed ([`LICENSE`](LICENSE)).
+Built on [reframe360](https://github.com/joshp123/reframe360) by joshp123 (MIT), via a fork tuned for motorcycles. Full list: [`NOTICE.md`](NOTICE.md). MIT licensed ([`LICENSE`](LICENSE)).
